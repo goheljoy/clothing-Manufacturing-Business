@@ -1,7 +1,7 @@
 import { PrismaClient } from "@prisma/client";
 import { hashPassword } from "../src/lib/auth";
 import { SYSTEM_ACCOUNTS } from "../src/lib/accounting";
-import { ADMIN_DEFAULT_PERMISSIONS, STAFF_DEFAULT_PERMISSIONS } from "../src/lib/permissions";
+import { ADMIN_DEFAULT_PERMISSIONS } from "../src/lib/permissions";
 import { isSupabaseConfigured, upsertSupabaseAuthUser } from "../src/lib/supabase";
 
 const prisma = new PrismaClient();
@@ -80,9 +80,8 @@ async function main() {
     },
   });
 
-  // 2. Two Authorized Users (Admin & Staff)
+  // 2. Authorized Admin User
   const adminPassword = process.env.SEED_ADMIN_PASSWORD || "Admin@1234";
-  const staffPassword = process.env.SEED_STAFF_PASSWORD || "Staff@1234";
 
   const adminUser = await prisma.user.upsert({
     where: { userId: "admin" },
@@ -100,25 +99,8 @@ async function main() {
     },
   });
 
-  await prisma.user.upsert({
-    where: { userId: "staff" },
-    update: {},
-    create: {
-      userId: "staff",
-      name: "Factory Manager (Staff)",
-      mobile: "+91 98765 43211",
-      passwordHash: hashPassword(staffPassword),
-      role: "STAFF",
-      permissions: STAFF_DEFAULT_PERMISSIONS,
-      language: "en",
-      theme: "light",
-      isActive: true,
-    },
-  });
-
   if (isSupabaseConfigured()) {
     await upsertSupabaseAuthUser("admin", adminPassword, "ADMIN");
-    await upsertSupabaseAuthUser("staff", staffPassword, "STAFF");
   }
 
   // 3. Chart of Accounts

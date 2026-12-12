@@ -138,7 +138,7 @@ export async function getSessionUser(): Promise<AuthUser | null> {
     include: { user: true },
   });
 
-  if (!session || !session.user || !session.user.isActive) {
+  if (!session || !session.user || !session.user.isActive || session.user.role !== "ADMIN") {
     return null;
   }
 

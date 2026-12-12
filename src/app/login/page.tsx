@@ -94,7 +94,7 @@ export default function LoginPage() {
                   id="userId"
                   type="text"
                   autoComplete="username"
-                  placeholder="Enter your User ID (e.g. admin)"
+                  placeholder="Enter Admin User ID"
                   className="h-11 pl-10"
                   value={userId}
                   onChange={(e) => setUserId(e.target.value)}
@@ -136,7 +136,7 @@ export default function LoginPage() {
           </form>
 
           <p className="mt-5 border-t border-[#e2e5e9] pt-4 text-center text-xs text-[#5a6069] dark:border-[#272b33] dark:text-[#9ca3af]">
-            Protected session-based access. Contact the Administrator if you need a password reset.
+            Protected Administrator-only session access.
           </p>
         </Card>
       </div>

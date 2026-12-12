@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { getSystemAccountByCode, postJournalEntry } from "@/lib/accounting";
+import { getSystemAccountByCode, postJournalEntry, reverseJournalEntry } from "@/lib/accounting";
 import { logAudit } from "@/lib/audit";
 import { getClientIp, requireApiAuth } from "@/lib/auth";
 import { toDbDate } from "@/lib/date";
@@ -128,6 +128,80 @@ export async function POST(req: NextRequest) {
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Failed to save maintenance record" },
+      { status: 400 }
+    );
+  }
+}
+
+export async function DELETE(req: NextRequest) {
+  const auth = await requireApiAuth(req, "manageMachines");
+  if ("error" in auth) return auth.error;
+
+  const ipAddress = await getClientIp(req);
+
+  try {
+    const clearedCount = await prisma.$transaction(async (tx) => {
+      const records = await tx.machineMaintenance.findMany({
+        where: { status: "APPROVED" },
+        include: { machine: { select: { id: true, name: true, machineCode: true } } },
+      });
+
+      if (records.length === 0) return 0;
+
+      const affectedMachineIds = new Set<string>();
+      for (const maint of records) {
+        affectedMachineIds.add(maint.machineId);
+        await tx.machineMaintenance.update({
+          where: { id: maint.id },
+          data: { status: "REVERSED" },
+        });
+
+        const je = await tx.journalEntry.findUnique({
+          where: {
+            sourceType_sourceId: {
+              sourceType: "MACHINE_MAINTENANCE",
+              sourceId: maint.id,
+            },
+          },
+        });
+        if (je && !je.isReversed) {
+          await reverseJournalEntry(
+            tx,
+            je.id,
+            `Cleared maintenance ${maint.maintenanceNumber}`,
+            auth.user.id
+          );
+        }
+      }
+
+      for (const machineId of affectedMachineIds) {
+        await tx.machine.update({
+          where: { id: machineId },
+          data: {
+            lastServiceDate: null,
+            updatedById: auth.user.id,
+          },
+        });
+      }
+
+      await logAudit(
+        {
+          userId: auth.user.id,
+          action: "CLEAR_MAINTENANCE_HISTORY",
+          entityType: "MachineMaintenance",
+          summary: `Cleared ${records.length} maintenance history record(s)`,
+          ipAddress,
+        },
+        tx
+      );
+
+      return records.length;
+    });
+
+    return NextResponse.json({ success: true, clearedCount });
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "Failed to clear maintenance history" },
       { status: 400 }
     );
   }

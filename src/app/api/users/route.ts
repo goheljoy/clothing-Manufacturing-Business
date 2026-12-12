@@ -20,6 +20,7 @@ export async function GET(req: NextRequest) {
   if ("error" in auth) return auth.error;
 
   const users = await prisma.user.findMany({
+    where: { role: "ADMIN" },
     select: {
       id: true,
       userId: true,
@@ -33,7 +34,7 @@ export async function GET(req: NextRequest) {
       lastLoginAt: true,
       createdAt: true,
     },
-    orderBy: { role: "asc" },
+    orderBy: { createdAt: "asc" },
   });
 
   return NextResponse.json({
@@ -65,8 +66,8 @@ export async function PATCH(req: NextRequest) {
   }
 
   const target = await prisma.user.findUnique({ where: { id: parsed.data.targetUserId } });
-  if (!target) {
-    return NextResponse.json({ error: "User not found" }, { status: 404 });
+  if (!target || target.role !== "ADMIN") {
+    return NextResponse.json({ error: "Admin user not found" }, { status: 404 });
   }
 
   const ipAddress = await getClientIp(req);

@@ -58,6 +58,21 @@ export async function POST(req: NextRequest) {
       where: { userId: loginUserId },
     });
 
+    if (user && user.role !== "ADMIN") {
+      await prisma.loginAttempt.create({
+        data: {
+          loginUserId,
+          ipAddress,
+          success: false,
+          reason: "ADMIN_ONLY_ACCESS",
+        },
+      });
+      return NextResponse.json(
+        { error: "Access restricted to Administrator only." },
+        { status: 403 }
+      );
+    }
+
     let authenticated = false;
     if (user && user.isActive) {
       if (isSupabaseConfigured()) {

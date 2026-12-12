@@ -78,6 +78,10 @@ export async function GET(req: NextRequest) {
       take: 10,
     }),
     prisma.journalEntry.findMany({
+      where: {
+        isReversed: false,
+        voucherType: { not: "REVERSAL" },
+      },
       orderBy: { createdAt: "desc" },
       take: 10,
       include: {

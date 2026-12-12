@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { DatabaseBackup, Download, KeyRound, Save, Shield, Upload } from "lucide-react";
+import { DatabaseBackup, Download, Save, Upload } from "lucide-react";
 import { useApp } from "@/components/providers/AppContext";
 import {
   Badge,
@@ -10,22 +10,19 @@ import {
   CardHeader,
   Input,
   Label,
-  Modal,
   Select,
   StatusAlert,
 } from "@/components/ui/primitives";
 import { formatDateTimeIST } from "@/lib/date";
 import { compressImageIfNeeded } from "@/lib/image-compress";
-import { ALL_PERMISSION_KEYS, PermissionKey } from "@/lib/permissions";
 
 export default function SettingsPage() {
-  const { user, can, refreshSession } = useApp();
-  const [tab, setTab] = useState<"company" | "masters" | "users" | "backups" | "audit">("company");
+  const { can, refreshSession } = useApp();
+  const [tab, setTab] = useState<"company" | "masters" | "backups" | "audit">("company");
   const [settings, setSettings] = useState<any>(null);
   const [productCats, setProductCats] = useState<any[]>([]);
   const [materialCats, setMaterialCats] = useState<any[]>([]);
   const [units, setUnits] = useState<any[]>([]);
-  const [users, setUsers] = useState<any[]>([]);
   const [backups, setBackups] = useState<any[]>([]);
   const [usage, setUsage] = useState<any | null>(null);
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
@@ -39,10 +36,6 @@ export default function SettingsPage() {
   const [newUnitCode, setNewUnitCode] = useState("");
   const [newUnitName, setNewUnitName] = useState("");
 
-  // Password reset modal for second user
-  const [resetTarget, setResetTarget] = useState<any | null>(null);
-  const [resetPw, setResetPw] = useState("");
-
   const loadAll = useCallback(async () => {
     const sRes = await fetch("/api/settings");
     if (sRes.ok) {
@@ -52,13 +45,6 @@ export default function SettingsPage() {
       setMaterialCats(d.materialCategories ?? []);
       setUnits(d.units ?? []);
       setAuditLogs(d.auditLogs ?? []);
-    }
-    if (can("manageUsers")) {
-      const uRes = await fetch("/api/users");
-      if (uRes.ok) {
-        const d = await uRes.json();
-        setUsers(d.users ?? []);
-      }
     }
     if (can("manageBackups")) {
       const [bRes, uRes] = await Promise.all([
@@ -131,40 +117,6 @@ export default function SettingsPage() {
     loadAll();
   }
 
-  async function togglePermission(targetUser: any, key: PermissionKey) {
-    const nextPerms = { ...targetUser.permissions, [key]: !targetUser.permissions[key] };
-    const res = await fetch("/api/users", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ targetUserId: targetUser.id, permissions: nextPerms }),
-    });
-    if (res.ok) {
-      setSuccess(`Updated permissions for ${targetUser.userId}.`);
-      loadAll();
-    } else {
-      const d = await res.json();
-      setError(d.error || "Failed to update permissions");
-    }
-  }
-
-  async function handleResetUserPassword(e: React.FormEvent) {
-    e.preventDefault();
-    if (!resetTarget) return;
-    const res = await fetch("/api/users", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ targetUserId: resetTarget.id, resetPassword: resetPw }),
-    });
-    const d = await res.json();
-    if (!res.ok) {
-      setError(d.error || "Failed to reset password");
-      return;
-    }
-    setSuccess(`Password securely reset for '${resetTarget.userId}'.`);
-    setResetTarget(null);
-    setResetPw("");
-  }
-
   async function handleCreateBackup() {
     setError(null);
     const res = await fetch("/api/backups", {
@@ -202,7 +154,7 @@ export default function SettingsPage() {
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Company Settings &amp; Administration</h1>
         <p className="text-sm text-[#5a6069] dark:text-[#9ca3af]">
-          Company profile, numbering, print layouts, user permissions, backups &amp; audit logs
+          Company profile, numbering, print layouts, backups &amp; audit logs
         </p>
       </div>
 
@@ -213,7 +165,6 @@ export default function SettingsPage() {
         {[
           { key: "company", label: "Company & Print" },
           { key: "masters", label: "Categories & Units" },
-          ...(can("manageUsers") ? [{ key: "users", label: "Users & Permissions" }] : []),
           ...(can("manageBackups") ? [{ key: "backups", label: "Database Backups" }] : []),
           { key: "audit", label: "Activity & Audit Log" },
         ].map((t) => (
@@ -347,47 +298,6 @@ export default function SettingsPage() {
             </div>
             <Button size="sm" onClick={() => handleAddMaster("ADD_UNIT", { code: newUnitCode, name: newUnitName })}>Add Unit</Button>
           </Card>
-        </div>
-      )}
-
-      {/* Users & Permissions Tab */}
-      {tab === "users" && (
-        <div className="space-y-4">
-          {users.map((u) => (
-            <Card key={u.id} className="p-5">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-3 dark:border-[#272b33]">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <Shield className="h-4 w-4" />
-                    <span className="font-semibold">{u.name}</span>
-                    <Badge variant={u.role === "ADMIN" ? "info" : "neutral"}>{u.role}</Badge>
-                    <Badge variant={u.isActive ? "success" : "danger"}>{u.isActive ? "Active" : "Disabled"}</Badge>
-                  </div>
-                  <p className="text-xs text-[#5a6069]">User ID: <strong>{u.userId}</strong> • Last login: {formatDateTimeIST(u.lastLoginAt)}</p>
-                </div>
-                {user?.role === "ADMIN" && u.id !== user.id && (
-                  <Button size="sm" variant="outline" onClick={() => setResetTarget(u)}>
-                    <KeyRound className="h-3.5 w-3.5" /> Reset User Password
-                  </Button>
-                )}
-              </div>
-
-              {u.role === "STAFF" && (
-                <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                  {ALL_PERMISSION_KEYS.map((perm) => (
-                    <label key={perm.key} className="flex items-center gap-2 rounded border p-2 text-xs dark:border-[#272b33]">
-                      <input
-                        type="checkbox"
-                        checked={Boolean(u.permissions?.[perm.key])}
-                        onChange={() => togglePermission(u, perm.key)}
-                      />
-                      <span>{perm.label}</span>
-                    </label>
-                  ))}
-                </div>
-              )}
-            </Card>
-          ))}
         </div>
       )}
 
@@ -530,23 +440,6 @@ export default function SettingsPage() {
           </div>
         </Card>
       )}
-
-      {/* Reset Second User Password Modal */}
-      <Modal open={!!resetTarget} onClose={() => setResetTarget(null)} title={`Reset Password: ${resetTarget?.userId}`} maxWidth="max-w-md">
-        <form onSubmit={handleResetUserPassword} className="space-y-4">
-          <p className="text-xs text-[#5a6069]">
-            Setting a new password will immediately sign out active sessions for <strong>{resetTarget?.name}</strong>.
-          </p>
-          <div>
-            <Label required>New Password (min 8 characters)</Label>
-            <Input type="password" minLength={8} value={resetPw} onChange={(e) => setResetPw(e.target.value)} required />
-          </div>
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" onClick={() => setResetTarget(null)}>Cancel</Button>
-            <Button type="submit">Reset Password</Button>
-          </div>
-        </form>
-      </Modal>
     </div>
   );
 }

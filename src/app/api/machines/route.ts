@@ -5,7 +5,6 @@ import { getClientIp, requireApiAuth } from "@/lib/auth";
 import { toDbDate } from "@/lib/date";
 import { add, d, round2 } from "@/lib/decimal";
 import { prisma } from "@/lib/prisma";
-import { nextSimpleCode } from "@/lib/sequences";
 
 const createMachineSchema = z.object({
   name: z.string().trim().min(2).max(120),
@@ -26,6 +25,49 @@ export async function GET(req: NextRequest) {
   const auth = await requireApiAuth(req, "manageMachines");
   if ("error" in auth) return auth.error;
 
+  const { searchParams } = new URL(req.url);
+  const period = searchParams.get("period") || "all";
+  const monthParam = searchParams.get("month") || "";
+  const yearParam = searchParams.get("year") || "";
+  const machineIdParam = searchParams.get("machineId") || "";
+
+  let repairDateFilter: { gte: Date; lte: Date } | undefined;
+  if (period === "month" && /^\d{4}-\d{2}$/.test(monthParam)) {
+    const [y, m] = monthParam.split("-").map(Number);
+    if (y >= 2000 && m >= 1 && m <= 12) {
+      repairDateFilter = {
+        gte: new Date(Date.UTC(y, m - 1, 1, 0, 0, 0, 0)),
+        lte: new Date(Date.UTC(y, m, 0, 23, 59, 59, 999)),
+      };
+    }
+  } else if (period === "year" && yearParam) {
+    if (yearParam.startsWith("FY-")) {
+      const fyStart = parseInt(yearParam.slice(3), 10);
+      if (!Number.isNaN(fyStart) && fyStart >= 2000) {
+        repairDateFilter = {
+          gte: new Date(Date.UTC(fyStart, 3, 1, 0, 0, 0, 0)),
+          lte: new Date(Date.UTC(fyStart + 1, 2, 31, 23, 59, 59, 999)),
+        };
+      }
+    } else {
+      const calYear = parseInt(yearParam.replace(/^CAL-/, ""), 10);
+      if (!Number.isNaN(calYear) && calYear >= 2000) {
+        repairDateFilter = {
+          gte: new Date(Date.UTC(calYear, 0, 1, 0, 0, 0, 0)),
+          lte: new Date(Date.UTC(calYear, 11, 31, 23, 59, 59, 999)),
+        };
+      }
+    }
+  }
+
+  const maintWhere: {
+    status: "APPROVED";
+    repairDate?: { gte: Date; lte: Date };
+    machineId?: string;
+  } = { status: "APPROVED" };
+  if (repairDateFilter) maintWhere.repairDate = repairDateFilter;
+  if (machineIdParam) maintWhere.machineId = machineIdParam;
+
   const [machines, maintenances, cashBankAccounts] = await Promise.all([
     prisma.machine.findMany({
       where: { isActive: true },
@@ -38,11 +80,12 @@ export async function GET(req: NextRequest) {
       orderBy: { machineCode: "asc" },
     }),
     prisma.machineMaintenance.findMany({
+      where: maintWhere,
       include: {
         machine: { select: { machineCode: true, name: true } },
       },
       orderBy: { repairDate: "desc" },
-      take: 100,
+      take: period === "all" ? 200 : 2000,
     }),
     prisma.account.findMany({
       where: { subType: { in: ["CASH", "BANK"] }, isActive: true },
@@ -86,7 +129,29 @@ export async function POST(req: NextRequest) {
 
   const ipAddress = await getClientIp(req);
   const created = await prisma.$transaction(async (tx) => {
-    const machineCode = await nextSimpleCode(tx, "machine", "MCH");
+    // Clean up any previously archived machines that have no maintenance history so their codes (e.g. MCH-0002) can be reused cleanly.
+    await tx.machine.deleteMany({
+      where: {
+        isActive: false,
+        maintenances: { none: {} },
+      },
+    });
+
+    const existingCodes = await tx.machine.findMany({
+      where: { machineCode: { startsWith: "MCH-" } },
+      select: { machineCode: true },
+    });
+    const usedNumbers = new Set(
+      existingCodes
+        .map((r) => parseInt(r.machineCode.slice(4), 10))
+        .filter((n) => !Number.isNaN(n) && n >= 1)
+    );
+    let nextSeq = 1;
+    while (usedNumbers.has(nextSeq)) {
+      nextSeq += 1;
+    }
+    const machineCode = `MCH-${String(nextSeq).padStart(4, "0")}`;
+
     const m = await tx.machine.create({
       data: {
         machineCode,
