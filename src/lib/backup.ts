@@ -21,59 +21,134 @@ export async function buildBackupJsonSnapshot(): Promise<{
   checksum: string;
   sizeBytes: number;
 }> {
-  const data = await prisma.$transaction(async (tx) => {
-    return {
-      companySettings: await tx.companySettings.findMany(),
-      users: await tx.user.findMany({
-        select: {
-          id: true,
-          userId: true,
-          name: true,
-          mobile: true,
-          passwordHash: true,
-          role: true,
-          permissions: true,
-          language: true,
-          theme: true,
-          isActive: true,
-          createdAt: true,
-          updatedAt: true,
-        },
-      }),
-      accounts: await tx.account.findMany(),
-      parties: await tx.party.findMany(),
-      employees: await tx.employee.findMany(),
-      attendances: await tx.attendance.findMany(),
-      salaryAdvances: await tx.salaryAdvance.findMany(),
-      payrolls: await tx.payroll.findMany(),
-      materialCategories: await tx.materialCategory.findMany(),
-      measurementUnits: await tx.measurementUnit.findMany(),
-      materials: await tx.material.findMany(),
-      stockMovements: await tx.stockMovement.findMany(),
-      productCategories: await tx.productCategory.findMany(),
-      productionBatches: await tx.productionBatch.findMany(),
-      productionStageProgress: await tx.productionStageProgress.findMany(),
-      productionConsumption: await tx.productionConsumption.findMany(),
-      challans: await tx.challan.findMany(),
-      challanItems: await tx.challanItem.findMany(),
-      jobWorks: await tx.jobWork.findMany(),
-      jobWorkReceipts: await tx.jobWorkReceipt.findMany(),
-      expenseCategories: await tx.expenseCategory.findMany(),
-      expenses: await tx.expense.findMany(),
-      transportRecords: await tx.transportRecord.findMany(),
-      machines: await tx.machine.findMany(),
-      machineMaintenances: await tx.machineMaintenance.findMany(),
-      sales: await tx.sale.findMany(),
-      saleItems: await tx.saleItem.findMany(),
-      saleReturns: await tx.saleReturn.findMany(),
-      purchases: await tx.purchase.findMany(),
-      purchaseItems: await tx.purchaseItem.findMany(),
-      purchaseReturns: await tx.purchaseReturn.findMany(),
-      payments: await tx.payment.findMany(),
-      journalEntries: await tx.journalEntry.findMany(),
-      journalLines: await tx.journalLine.findMany(),
-    };
-  });
+  const data = await prisma.$transaction(
+    async (tx) => {
+      const [
+        companySettings,
+        users,
+        accounts,
+        parties,
+        employees,
+        attendances,
+        salaryAdvances,
+        payrolls,
+        materialCategories,
+        measurementUnits,
+        materials,
+        stockMovements,
+        productCategories,
+        productionBatches,
+        productionStageProgress,
+        productionConsumption,
+        challans,
+        challanItems,
+        jobWorks,
+        jobWorkReceipts,
+        expenseCategories,
+        expenses,
+        transportRecords,
+        machines,
+        machineMaintenances,
+        sales,
+        saleItems,
+        saleReturns,
+        purchases,
+        purchaseItems,
+        purchaseReturns,
+        payments,
+        journalEntries,
+        journalLines,
+      ] = await Promise.all([
+        tx.companySettings.findMany(),
+        tx.user.findMany({
+          select: {
+            id: true,
+            userId: true,
+            name: true,
+            mobile: true,
+            passwordHash: true,
+            role: true,
+            permissions: true,
+            language: true,
+            theme: true,
+            isActive: true,
+            createdAt: true,
+            updatedAt: true,
+          },
+        }),
+        tx.account.findMany(),
+        tx.party.findMany(),
+        tx.employee.findMany(),
+        tx.attendance.findMany(),
+        tx.salaryAdvance.findMany(),
+        tx.payroll.findMany(),
+        tx.materialCategory.findMany(),
+        tx.measurementUnit.findMany(),
+        tx.material.findMany(),
+        tx.stockMovement.findMany(),
+        tx.productCategory.findMany(),
+        tx.productionBatch.findMany(),
+        tx.productionStageProgress.findMany(),
+        tx.productionConsumption.findMany(),
+        tx.challan.findMany(),
+        tx.challanItem.findMany(),
+        tx.jobWork.findMany(),
+        tx.jobWorkReceipt.findMany(),
+        tx.expenseCategory.findMany(),
+        tx.expense.findMany(),
+        tx.transportRecord.findMany(),
+        tx.machine.findMany(),
+        tx.machineMaintenance.findMany(),
+        tx.sale.findMany(),
+        tx.saleItem.findMany(),
+        tx.saleReturn.findMany(),
+        tx.purchase.findMany(),
+        tx.purchaseItem.findMany(),
+        tx.purchaseReturn.findMany(),
+        tx.payment.findMany(),
+        tx.journalEntry.findMany(),
+        tx.journalLine.findMany(),
+      ]);
+
+      return {
+        companySettings,
+        users,
+        accounts,
+        parties,
+        employees,
+        attendances,
+        salaryAdvances,
+        payrolls,
+        materialCategories,
+        measurementUnits,
+        materials,
+        stockMovements,
+        productCategories,
+        productionBatches,
+        productionStageProgress,
+        productionConsumption,
+        challans,
+        challanItems,
+        jobWorks,
+        jobWorkReceipts,
+        expenseCategories,
+        expenses,
+        transportRecords,
+        machines,
+        machineMaintenances,
+        sales,
+        saleItems,
+        saleReturns,
+        purchases,
+        purchaseItems,
+        purchaseReturns,
+        payments,
+        journalEntries,
+        journalLines,
+      };
+    },
+    { maxWait: 20000, timeout: 60000 }
+  );
 
   const payload: BackupPayload = {
     version: "1.0",
@@ -194,73 +269,58 @@ export async function restoreDatabaseFromBackupPayload(
 
   const t = payload.tables as Record<string, any[]>;
 
-  await prisma.$transaction(async (tx) => {
-    await tx.journalLine.deleteMany();
-    await tx.journalEntry.deleteMany();
-    await tx.payment.deleteMany();
-    await tx.purchaseReturn.deleteMany();
-    await tx.purchaseItem.deleteMany();
-    await tx.purchase.deleteMany();
-    await tx.saleReturn.deleteMany();
-    await tx.saleItem.deleteMany();
-    await tx.sale.deleteMany();
-    await tx.machineMaintenance.deleteMany();
-    await tx.machine.deleteMany();
-    await tx.transportRecord.deleteMany();
-    await tx.expense.deleteMany();
-    await tx.expenseCategory.deleteMany();
-    await tx.jobWorkReceipt.deleteMany();
-    await tx.jobWork.deleteMany();
-    await tx.challanItem.deleteMany();
-    await tx.challan.deleteMany();
-    await tx.productionConsumption.deleteMany();
-    await tx.productionStageProgress.deleteMany();
-    await tx.productionBatch.deleteMany();
-    await tx.productCategory.deleteMany();
-    await tx.stockMovement.deleteMany();
-    await tx.material.deleteMany();
-    await tx.measurementUnit.deleteMany();
-    await tx.materialCategory.deleteMany();
-    await tx.payroll.deleteMany();
-    await tx.salaryAdvance.deleteMany();
-    await tx.attendance.deleteMany();
-    await tx.employee.deleteMany();
-    await tx.party.deleteMany();
-    await tx.account.deleteMany();
-    await tx.companySettings.deleteMany();
+  await prisma.$transaction(
+    async (tx) => {
+      await tx.$executeRawUnsafe(`
+        TRUNCATE TABLE
+          "JournalLine", "JournalEntry", "Payment",
+          "PurchaseReturn", "PurchaseItem", "Purchase",
+          "SaleReturn", "SaleItem", "Sale",
+          "MachineMaintenance", "Machine",
+          "TransportRecord", "Expense", "ExpenseCategory",
+          "JobWorkReceipt", "JobWork",
+          "ChallanItem", "Challan",
+          "ProductionConsumption", "ProductionStageProgress", "ProductionBatch", "ProductCategory",
+          "StockMovement", "Material", "MeasurementUnit", "MaterialCategory",
+          "Payroll", "SalaryAdvance", "Attendance", "Employee",
+          "Party", "Account", "CompanySettings"
+        CASCADE
+      `);
 
-    if (t.companySettings?.length) await tx.companySettings.createMany({ data: t.companySettings });
-    if (t.accounts?.length) await tx.account.createMany({ data: t.accounts });
-    if (t.parties?.length) await tx.party.createMany({ data: t.parties });
-    if (t.employees?.length) await tx.employee.createMany({ data: t.employees });
-    if (t.attendances?.length) await tx.attendance.createMany({ data: t.attendances });
-    if (t.salaryAdvances?.length) await tx.salaryAdvance.createMany({ data: t.salaryAdvances });
-    if (t.payrolls?.length) await tx.payroll.createMany({ data: t.payrolls });
-    if (t.materialCategories?.length) await tx.materialCategory.createMany({ data: t.materialCategories });
-    if (t.measurementUnits?.length) await tx.measurementUnit.createMany({ data: t.measurementUnits });
-    if (t.materials?.length) await tx.material.createMany({ data: t.materials });
-    if (t.stockMovements?.length) await tx.stockMovement.createMany({ data: t.stockMovements });
-    if (t.productCategories?.length) await tx.productCategory.createMany({ data: t.productCategories });
-    if (t.productionBatches?.length) await tx.productionBatch.createMany({ data: t.productionBatches });
-    if (t.productionStageProgress?.length) await tx.productionStageProgress.createMany({ data: t.productionStageProgress });
-    if (t.productionConsumption?.length) await tx.productionConsumption.createMany({ data: t.productionConsumption });
-    if (t.challans?.length) await tx.challan.createMany({ data: t.challans });
-    if (t.challanItems?.length) await tx.challanItem.createMany({ data: t.challanItems });
-    if (t.jobWorks?.length) await tx.jobWork.createMany({ data: t.jobWorks });
-    if (t.jobWorkReceipts?.length) await tx.jobWorkReceipt.createMany({ data: t.jobWorkReceipts });
-    if (t.expenseCategories?.length) await tx.expenseCategory.createMany({ data: t.expenseCategories });
-    if (t.expenses?.length) await tx.expense.createMany({ data: t.expenses });
-    if (t.transportRecords?.length) await tx.transportRecord.createMany({ data: t.transportRecords });
-    if (t.machines?.length) await tx.machine.createMany({ data: t.machines });
-    if (t.machineMaintenances?.length) await tx.machineMaintenance.createMany({ data: t.machineMaintenances });
-    if (t.sales?.length) await tx.sale.createMany({ data: t.sales });
-    if (t.saleItems?.length) await tx.saleItem.createMany({ data: t.saleItems });
-    if (t.saleReturns?.length) await tx.saleReturn.createMany({ data: t.saleReturns });
-    if (t.purchases?.length) await tx.purchase.createMany({ data: t.purchases });
-    if (t.purchaseItems?.length) await tx.purchaseItem.createMany({ data: t.purchaseItems });
-    if (t.purchaseReturns?.length) await tx.purchaseReturn.createMany({ data: t.purchaseReturns });
-    if (t.payments?.length) await tx.payment.createMany({ data: t.payments });
-    if (t.journalEntries?.length) await tx.journalEntry.createMany({ data: t.journalEntries });
-    if (t.journalLines?.length) await tx.journalLine.createMany({ data: t.journalLines });
-  });
+      if (t.companySettings?.length) await tx.companySettings.createMany({ data: t.companySettings });
+      if (t.accounts?.length) await tx.account.createMany({ data: t.accounts });
+      if (t.parties?.length) await tx.party.createMany({ data: t.parties });
+      if (t.employees?.length) await tx.employee.createMany({ data: t.employees });
+      if (t.attendances?.length) await tx.attendance.createMany({ data: t.attendances });
+      if (t.salaryAdvances?.length) await tx.salaryAdvance.createMany({ data: t.salaryAdvances });
+      if (t.payrolls?.length) await tx.payroll.createMany({ data: t.payrolls });
+      if (t.materialCategories?.length) await tx.materialCategory.createMany({ data: t.materialCategories });
+      if (t.measurementUnits?.length) await tx.measurementUnit.createMany({ data: t.measurementUnits });
+      if (t.materials?.length) await tx.material.createMany({ data: t.materials });
+      if (t.stockMovements?.length) await tx.stockMovement.createMany({ data: t.stockMovements });
+      if (t.productCategories?.length) await tx.productCategory.createMany({ data: t.productCategories });
+      if (t.productionBatches?.length) await tx.productionBatch.createMany({ data: t.productionBatches });
+      if (t.productionStageProgress?.length) await tx.productionStageProgress.createMany({ data: t.productionStageProgress });
+      if (t.productionConsumption?.length) await tx.productionConsumption.createMany({ data: t.productionConsumption });
+      if (t.challans?.length) await tx.challan.createMany({ data: t.challans });
+      if (t.challanItems?.length) await tx.challanItem.createMany({ data: t.challanItems });
+      if (t.jobWorks?.length) await tx.jobWork.createMany({ data: t.jobWorks });
+      if (t.jobWorkReceipts?.length) await tx.jobWorkReceipt.createMany({ data: t.jobWorkReceipts });
+      if (t.expenseCategories?.length) await tx.expenseCategory.createMany({ data: t.expenseCategories });
+      if (t.expenses?.length) await tx.expense.createMany({ data: t.expenses });
+      if (t.transportRecords?.length) await tx.transportRecord.createMany({ data: t.transportRecords });
+      if (t.machines?.length) await tx.machine.createMany({ data: t.machines });
+      if (t.machineMaintenances?.length) await tx.machineMaintenance.createMany({ data: t.machineMaintenances });
+      if (t.sales?.length) await tx.sale.createMany({ data: t.sales });
+      if (t.saleItems?.length) await tx.saleItem.createMany({ data: t.saleItems });
+      if (t.saleReturns?.length) await tx.saleReturn.createMany({ data: t.saleReturns });
+      if (t.purchases?.length) await tx.purchase.createMany({ data: t.purchases });
+      if (t.purchaseItems?.length) await tx.purchaseItem.createMany({ data: t.purchaseItems });
+      if (t.purchaseReturns?.length) await tx.purchaseReturn.createMany({ data: t.purchaseReturns });
+      if (t.payments?.length) await tx.payment.createMany({ data: t.payments });
+      if (t.journalEntries?.length) await tx.journalEntry.createMany({ data: t.journalEntries });
+      if (t.journalLines?.length) await tx.journalLine.createMany({ data: t.journalLines });
+    },
+    { maxWait: 20000, timeout: 60000 }
+  );
 }
