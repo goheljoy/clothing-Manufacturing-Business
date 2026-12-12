@@ -1,0 +1,79 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg-app: #f5f6f7;
+  --bg-card: #ffffff;
+  --bg-muted: #eef0f2;
+  --text-primary: #141517;
+  --text-secondary: #5a6069;
+  --border-color: #e2e5e9;
+  --accent-primary: #141517;
+  --accent-foreground: #ffffff;
+  --income-green: #16a34a;
+  --expense-red: #dc2626;
+}
+
+.dark {
+  --bg-app: #0d0e10;
+  --bg-card: #16181c;
+  --bg-muted: #1f2228;
+  --text-primary: #f4f5f6;
+  --text-secondary: #9ca3af;
+  --border-color: #272b33;
+  --accent-primary: #f4f5f6;
+  --accent-foreground: #141517;
+  --income-green: #22c55e;
+  --expense-red: #ef4444;
+}
+
+body {
+  background-color: var(--bg-app);
+  color: var(--text-primary);
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Clean tabular numbers for Indian currency & accounting tables */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Print Styles: Hide sidebar, navigation, buttons, and dashboard chrome */
+@media print {
+  @page {
+    margin: 10mm;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  .no-print,
+  aside,
+  header,
+  nav,
+  button:not(.print-keep) {
+    display: none !important;
+  }
+
+  main {
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+
+  .print-only-container {
+    display: block !important;
+    width: 100% !important;
+    box-shadow: none !important;
+    border: none !important;
+  }
+
+  .print-page-break {
+    page-break-after: always;
+  }
+}

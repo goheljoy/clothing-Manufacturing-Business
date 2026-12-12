@@ -1,0 +1,1117 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// ==========================================
+// ENUMS
+// ==========================================
+
+enum UserRole {
+  ADMIN
+  STAFF
+}
+
+enum LanguageCode {
+  en
+  hi
+  gu
+}
+
+enum ThemeMode {
+  light
+  dark
+}
+
+enum PartyType {
+  CUSTOMER
+  SUPPLIER
+  JOB_WORKER
+  TRANSPORT_PROVIDER
+  OTHER
+}
+
+enum OpeningBalanceType {
+  RECEIVABLE
+  PAYABLE
+}
+
+enum AccountType {
+  ASSET
+  LIABILITY
+  EQUITY
+  INCOME
+  EXPENSE
+}
+
+enum AccountSubType {
+  CASH
+  BANK
+  ACCOUNTS_RECEIVABLE
+  ACCOUNTS_PAYABLE
+  INVENTORY
+  WIP
+  FINISHED_GOODS
+  EMPLOYEE_ADVANCE
+  SALARY_PAYABLE
+  GST_INPUT
+  GST_OUTPUT
+  FIXED_ASSET
+  CAPITAL
+  LOAN
+  DRAWINGS
+  SALES_REVENUE
+  OTHER_INCOME
+  COGS
+  DIRECT_EXPENSE
+  OPERATING_EXPENSE
+}
+
+enum NormalBalance {
+  DEBIT
+  CREDIT
+}
+
+enum VoucherType {
+  JOURNAL
+  PAYMENT
+  RECEIPT
+  CONTRA
+  SALES
+  SALES_RETURN
+  PURCHASE
+  PURCHASE_RETURN
+  EXPENSE
+  PAYROLL
+  JOB_WORK
+  TRANSPORT
+  MAINTENANCE
+  PRODUCTION
+  OPENING
+  REVERSAL
+}
+
+enum PaymentMethod {
+  CASH
+  UPI
+  BANK_TRANSFER
+  CHEQUE
+  CREDIT
+}
+
+enum SalaryType {
+  MONTHLY
+  DAILY
+  PIECE_RATE
+}
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  HALF_DAY
+  LEAVE
+}
+
+enum PayrollStatus {
+  UNPAID
+  PARTIAL
+  PAID
+  CANCELLED
+}
+
+enum StockMovementType {
+  OPENING
+  PURCHASE
+  PRODUCTION_CONSUMPTION
+  OUTGOING
+  RETURN_IN
+  RETURN_OUT
+  DAMAGED
+  WASTAGE
+  ADJUSTMENT_ADD
+  ADJUSTMENT_SUB
+}
+
+enum ProductionStage {
+  FABRIC_RECEIVED
+  CUTTING
+  STITCHING
+  EMBROIDERY
+  FINISHING
+  QUALITY_CHECKING
+  IRONING
+  PACKING
+  READY_STOCK
+  DISPATCH
+}
+
+enum ProductionStatus {
+  PLANNED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum JobWorkStatus {
+  ISSUED
+  PARTIAL_RETURN
+  COMPLETED
+  CANCELLED
+}
+
+enum MachineCondition {
+  EXCELLENT
+  GOOD
+  FAIR
+  NEEDS_REPAIR
+  OUT_OF_SERVICE
+}
+
+enum ChallanType {
+  MATERIAL_INWARD
+  MATERIAL_OUTWARD
+  JOB_WORK
+  DELIVERY
+  MATERIAL_RETURN
+}
+
+enum ChallanStatus {
+  DRAFT
+  FINALIZED
+  CANCELLED
+}
+
+enum InvoiceStatus {
+  FINALIZED
+  PARTIAL
+  PAID
+  CANCELLED
+}
+
+enum RecordStatus {
+  APPROVED
+  REVERSED
+}
+
+enum PaymentDirection {
+  INBOUND
+  OUTBOUND
+  CONTRA
+}
+
+enum TransportPaymentStatus {
+  PAID
+  UNPAID
+  PARTIAL
+}
+
+enum FileCategory {
+  LOGO
+  BILL
+  RECEIPT
+  INVOICE
+  OTHER
+}
+
+// ==========================================
+// 1. AUTHENTICATION, USERS & AUDIT
+// ==========================================
+
+model User {
+  id           String       @id @default(cuid())
+  userId       String       @unique
+  name         String
+  mobile       String?
+  passwordHash String
+  role         UserRole     @default(STAFF)
+  permissions  Json         @default("{}")
+  language     LanguageCode @default(en)
+  theme        ThemeMode    @default(light)
+  isActive     Boolean      @default(true)
+  lastLoginAt  DateTime?
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  sessions  Session[]
+  auditLogs AuditLog[]
+
+  @@index([userId])
+}
+
+model Session {
+  id             String   @id @default(cuid())
+  tokenHash      String   @unique
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ipAddress      String?
+  userAgent      String?
+  expiresAt      DateTime
+  lastActivityAt DateTime @default(now())
+  createdAt      DateTime @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model LoginAttempt {
+  id          String   @id @default(cuid())
+  loginUserId String
+  ipAddress   String
+  success     Boolean
+  reason      String?
+  createdAt   DateTime @default(now())
+
+  @@index([loginUserId, createdAt])
+  @@index([ipAddress, createdAt])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  userId     String?
+  user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action     String
+  entityType String
+  entityId   String?
+  summary    String
+  oldData    Json?
+  newData    Json?
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+
+  @@index([entityType, entityId])
+  @@index([userId, createdAt])
+  @@index([createdAt])
+}
+
+// ==========================================
+// 2. COMPANY SETTINGS, FILES & BACKUPS
+// ==========================================
+
+model CompanySettings {
+  id                      String       @id @default("default")
+  companyName             String       @default("Siddhi Vinayak Creation")
+  logoFileId              String?
+  address                 String       @default("Surat Textile Market, Ring Road, Surat, Gujarat - 395002")
+  mobile                  String       @default("+91 98765 43210")
+  gstin                   String?
+  financialYearStartMonth Int          @default(4)
+  activeFinancialYear     String       @default("2026-27")
+  challanPrefix           String       @default("CH")
+  challanPadding          Int          @default(4)
+  invoicePrefix           String       @default("INV")
+  billPrefix              String       @default("PUR")
+  batchPrefix             String       @default("BATCH")
+  defaultLanguage         LanguageCode @default(en)
+  autoBackupEnabled       Boolean      @default(true)
+  backupRetentionDays     Int          @default(30)
+  lastAutoBackupAt        DateTime?
+  printPaperSize          String       @default("A4")
+  printCopies             String       @default("ORIGINAL_DUPLICATE")
+  printFooterNote         String       @default("Subject to local jurisdiction. Goods once sold will not be taken back without prior approval.")
+  showGstinOnPrint        Boolean      @default(true)
+  allowNegativeStock      Boolean      @default(false)
+  updatedById             String?
+  updatedAt               DateTime     @updatedAt
+}
+
+model FileAttachment {
+  id           String       @id @default(cuid())
+  originalName String
+  storedName   String       @unique
+  mimeType     String
+  sizeBytes    Int
+  category     FileCategory @default(OTHER)
+  uploadedById String?
+  createdAt    DateTime     @default(now())
+}
+
+model BackupRecord {
+  id          String   @id @default(cuid())
+  fileName    String
+  sizeBytes   Int
+  type        String   @default("MANUAL")
+  format      String   @default("JSON")
+  checksum    String
+  status      String   @default("COMPLETED")
+  notes       String?
+  createdById String?
+  createdAt   DateTime @default(now())
+}
+
+// ==========================================
+// 3. PARTIES (CUSTOMERS, SUPPLIERS, JOB WORKERS, TRANSPORTERS)
+// ==========================================
+
+model Party {
+  id                 String             @id @default(cuid())
+  code               String             @unique
+  name               String
+  partyType          PartyType
+  contactPerson      String?
+  mobile             String?
+  address            String?
+  gstin              String?
+  openingBalance     Decimal            @default(0) @db.Decimal(14, 2)
+  openingBalanceType OpeningBalanceType @default(RECEIVABLE)
+  creditTermsDays    Int                @default(30)
+  notes              String?
+  isActive           Boolean            @default(true)
+  createdById        String?
+  updatedById        String?
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  sales            Sale[]
+  purchases        Purchase[]
+  jobWorks         JobWork[]
+  transportRecords TransportRecord[]
+  challans         Challan[]
+  payments         Payment[]
+  expenses         Expense[]
+  journalLines     JournalLine[]
+
+  @@index([partyType, isActive])
+  @@index([name])
+}
+
+// ==========================================
+// 4. DOUBLE-ENTRY ACCOUNTING ENGINE
+// ==========================================
+
+model Account {
+  id                 String         @id @default(cuid())
+  code               String         @unique
+  name               String         @unique
+  type               AccountType
+  subType            AccountSubType
+  openingBalance     Decimal        @default(0) @db.Decimal(14, 2)
+  openingBalanceType NormalBalance  @default(DEBIT)
+  bankName           String?
+  bankAccountNumber  String?
+  bankIfsc           String?
+  isSystem           Boolean        @default(false)
+  isActive           Boolean        @default(true)
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+
+  journalLines      JournalLine[]
+  expenseCategories ExpenseCategory[]
+
+  @@index([type, subType])
+}
+
+model JournalEntry {
+  id              String      @id @default(cuid())
+  voucherNumber   String      @unique
+  voucherType     VoucherType
+  entryDate       DateTime
+  description     String
+  referenceNumber String?
+  sourceType      String?
+  sourceId        String?
+  isReversed      Boolean     @default(false)
+  reversedEntryId String?     @unique
+  reversalReason  String?
+  createdById     String?
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  lines JournalLine[]
+
+  @@unique([sourceType, sourceId])
+  @@index([entryDate])
+  @@index([voucherType])
+}
+
+model JournalLine {
+  id             String       @id @default(cuid())
+  journalEntryId String
+  journalEntry   JournalEntry @relation(fields: [journalEntryId], references: [id], onDelete: Cascade)
+  accountId      String
+  account        Account      @relation(fields: [accountId], references: [id])
+  partyId        String?
+  party          Party?       @relation(fields: [partyId], references: [id])
+  employeeId     String?
+  employee       Employee?    @relation(fields: [employeeId], references: [id])
+  debit          Decimal      @default(0) @db.Decimal(14, 2)
+  credit         Decimal      @default(0) @db.Decimal(14, 2)
+  narration      String?
+
+  @@index([accountId])
+  @@index([partyId])
+  @@index([employeeId])
+}
+
+// ==========================================
+// 5. EMPLOYEES, ATTENDANCE & PAYROLL
+// ==========================================
+
+model Employee {
+  id                String     @id @default(cuid())
+  employeeCode      String     @unique
+  fullName          String
+  mobile            String
+  address           String?
+  department        String
+  designation       String
+  joiningDate       DateTime   @db.Date
+  salaryType        SalaryType
+  salaryAmount      Decimal    @db.Decimal(14, 2)
+  overtimeRate      Decimal    @default(0) @db.Decimal(14, 2)
+  bankName          String?
+  bankAccountNumber String?
+  bankIfsc          String?
+  upiId             String?
+  isActive          Boolean    @default(true)
+  createdById       String?
+  updatedById       String?
+  createdAt         DateTime   @default(now())
+  updatedAt         DateTime   @updatedAt
+
+  attendances  Attendance[]
+  advances     SalaryAdvance[]
+  payrolls     Payroll[]
+  journalLines JournalLine[]
+
+  @@index([isActive, department])
+}
+
+model Attendance {
+  id            String           @id @default(cuid())
+  employeeId    String
+  employee      Employee         @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  date          DateTime         @db.Date
+  status        AttendanceStatus
+  overtimeHours Decimal          @default(0) @db.Decimal(6, 2)
+  pieceCount    Decimal          @default(0) @db.Decimal(10, 2)
+  pieceRate     Decimal          @default(0) @db.Decimal(10, 2)
+  notes         String?
+  createdById   String?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  @@unique([employeeId, date])
+  @@index([date])
+}
+
+model SalaryAdvance {
+  id              String        @id @default(cuid())
+  advanceNumber   String        @unique
+  employeeId      String
+  employee        Employee      @relation(fields: [employeeId], references: [id])
+  advanceDate     DateTime      @db.Date
+  amount          Decimal       @db.Decimal(14, 2)
+  recoveredAmount Decimal       @default(0) @db.Decimal(14, 2)
+  paymentMethod   PaymentMethod
+  accountId       String
+  notes           String?
+  status          String        @default("OPEN")
+  createdById     String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  @@index([employeeId, status])
+}
+
+model Payroll {
+  id               String         @id @default(cuid())
+  payrollNumber    String         @unique
+  employeeId       String
+  employee         Employee       @relation(fields: [employeeId], references: [id])
+  month            Int
+  year             Int
+  presentDays      Decimal        @default(0) @db.Decimal(5, 2)
+  halfDays         Decimal        @default(0) @db.Decimal(5, 2)
+  leaveDays        Decimal        @default(0) @db.Decimal(5, 2)
+  absentDays       Decimal        @default(0) @db.Decimal(5, 2)
+  overtimeHours    Decimal        @default(0) @db.Decimal(6, 2)
+  pieceCount       Decimal        @default(0) @db.Decimal(10, 2)
+  baseEarned       Decimal        @db.Decimal(14, 2)
+  overtimePay      Decimal        @default(0) @db.Decimal(14, 2)
+  piecePay         Decimal        @default(0) @db.Decimal(14, 2)
+  bonus            Decimal        @default(0) @db.Decimal(14, 2)
+  deductions       Decimal        @default(0) @db.Decimal(14, 2)
+  advanceDeducted  Decimal        @default(0) @db.Decimal(14, 2)
+  grossSalary      Decimal        @db.Decimal(14, 2)
+  netPayable       Decimal        @db.Decimal(14, 2)
+  paidAmount       Decimal        @default(0) @db.Decimal(14, 2)
+  status           PayrollStatus  @default(UNPAID)
+  paidAt           DateTime?
+  paymentMethod    PaymentMethod?
+  paymentAccountId String?
+  referenceNumber  String?
+  notes            String?
+  version          Int            @default(1)
+  createdById      String?
+  updatedById      String?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  @@unique([employeeId, month, year])
+  @@index([month, year, status])
+}
+
+// ==========================================
+// 6. RAW MATERIAL & INVENTORY MANAGEMENT
+// ==========================================
+
+model MaterialCategory {
+  id        String     @id @default(cuid())
+  name      String     @unique
+  isFabric  Boolean    @default(false)
+  isDefault Boolean    @default(false)
+  isActive  Boolean    @default(true)
+  materials Material[]
+}
+
+model MeasurementUnit {
+  id        String  @id @default(cuid())
+  code      String  @unique
+  name      String  @unique
+  isDefault Boolean @default(false)
+  isActive  Boolean @default(true)
+}
+
+model Material {
+  id              String           @id @default(cuid())
+  code            String           @unique
+  name            String
+  categoryId      String
+  category        MaterialCategory @relation(fields: [categoryId], references: [id])
+  fabricType      String?
+  color           String?
+  unitCode        String
+  openingStock    Decimal          @default(0) @db.Decimal(14, 3)
+  currentStock    Decimal          @default(0) @db.Decimal(14, 3)
+  reorderLevel    Decimal          @default(0) @db.Decimal(14, 3)
+  averageCost     Decimal          @default(0) @db.Decimal(14, 2)
+  storageLocation String?
+  notes           String?
+  isActive        Boolean          @default(true)
+  version         Int              @default(1)
+  createdById     String?
+  updatedById     String?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  stockMovements        StockMovement[]
+  purchaseItems         PurchaseItem[]
+  purchaseReturns       PurchaseReturn[]
+  productionConsumption ProductionConsumption[]
+  jobWorks              JobWork[]
+
+  @@index([categoryId, isActive])
+  @@index([name])
+}
+
+model StockMovement {
+  id            String            @id @default(cuid())
+  materialId    String
+  material      Material          @relation(fields: [materialId], references: [id])
+  movementType  StockMovementType
+  quantity      Decimal           @db.Decimal(14, 3)
+  unitRate      Decimal           @default(0) @db.Decimal(14, 2)
+  totalValue    Decimal           @default(0) @db.Decimal(14, 2)
+  balanceAfter  Decimal           @db.Decimal(14, 3)
+  referenceType String?
+  referenceId   String?
+  reason        String?
+  movementDate  DateTime          @default(now())
+  createdById   String?
+  createdAt     DateTime          @default(now())
+
+  @@index([materialId, movementDate])
+  @@index([referenceType, referenceId])
+}
+
+// ==========================================
+// 7. MANUFACTURING & PRODUCTION MANAGEMENT
+// ==========================================
+
+model ProductCategory {
+  id        String            @id @default(cuid())
+  name      String            @unique
+  isDefault Boolean           @default(false)
+  isActive  Boolean           @default(true)
+  batches   ProductionBatch[]
+}
+
+model ProductionBatch {
+  id                        String           @id @default(cuid())
+  batchNumber               String           @unique
+  designNumber              String
+  categoryId                String
+  category                  ProductCategory  @relation(fields: [categoryId], references: [id])
+  productName               String
+  color                     String
+  size                      String
+  plannedQty                Int
+  completedQty              Int              @default(0)
+  rejectedQty               Int              @default(0)
+  pendingQty                Int
+  currentStage              ProductionStage  @default(FABRIC_RECEIVED)
+  startDate                 DateTime         @db.Date
+  expectedCompletionDate    DateTime?        @db.Date
+  actualCompletionDate      DateTime?        @db.Date
+  status                    ProductionStatus @default(PLANNED)
+  fabricCost                Decimal          @default(0) @db.Decimal(14, 2)
+  accessoriesCost           Decimal          @default(0) @db.Decimal(14, 2)
+  cuttingCost               Decimal          @default(0) @db.Decimal(14, 2)
+  stitchingCost             Decimal          @default(0) @db.Decimal(14, 2)
+  embroideryCost            Decimal          @default(0) @db.Decimal(14, 2)
+  finishingCost             Decimal          @default(0) @db.Decimal(14, 2)
+  allocatedLaborCost        Decimal          @default(0) @db.Decimal(14, 2)
+  allocatedMachinePowerCost Decimal          @default(0) @db.Decimal(14, 2)
+  packagingCost             Decimal          @default(0) @db.Decimal(14, 2)
+  transportCost             Decimal          @default(0) @db.Decimal(14, 2)
+  otherOverheadCost         Decimal          @default(0) @db.Decimal(14, 2)
+  totalCost                 Decimal          @default(0) @db.Decimal(14, 2)
+  costPerPiece              Decimal          @default(0) @db.Decimal(14, 2)
+  notes                     String?
+  createdById               String?
+  updatedById               String?
+  createdAt                 DateTime         @default(now())
+  updatedAt                 DateTime         @updatedAt
+
+  stages      ProductionStageProgress[]
+  consumption ProductionConsumption[]
+  jobWorks    JobWork[]
+  saleItems   SaleItem[]
+
+  @@index([designNumber])
+  @@index([status, currentStage])
+}
+
+model ProductionStageProgress {
+  id            String          @id @default(cuid())
+  batchId       String
+  batch         ProductionBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  stage         ProductionStage
+  sequenceOrder Int
+  receivedQty   Int             @default(0)
+  completedQty  Int             @default(0)
+  rejectedQty   Int             @default(0)
+  notes         String?
+  updatedById   String?
+  updatedAt     DateTime        @updatedAt
+
+  @@unique([batchId, stage])
+  @@index([batchId, sequenceOrder])
+}
+
+model ProductionConsumption {
+  id          String          @id @default(cuid())
+  batchId     String
+  batch       ProductionBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  materialId  String
+  material    Material        @relation(fields: [materialId], references: [id])
+  quantity    Decimal         @db.Decimal(14, 3)
+  unitCost    Decimal         @db.Decimal(14, 2)
+  totalCost   Decimal         @db.Decimal(14, 2)
+  isFabric    Boolean         @default(false)
+  consumedAt  DateTime        @default(now())
+  notes       String?
+  createdById String?
+
+  @@index([batchId])
+  @@index([materialId])
+}
+
+// ==========================================
+// 8. JOB WORK MANAGEMENT
+// ==========================================
+
+model JobWork {
+  id                  String           @id @default(cuid())
+  jobNumber           String           @unique
+  partyId             String
+  party               Party            @relation(fields: [partyId], references: [id])
+  workType            String
+  designNumber        String
+  batchId             String?
+  batch               ProductionBatch? @relation(fields: [batchId], references: [id])
+  materialId          String?
+  material            Material?        @relation(fields: [materialId], references: [id])
+  materialDescription String
+  quantityIssued      Decimal          @db.Decimal(12, 2)
+  quantityReceived    Decimal          @default(0) @db.Decimal(12, 2)
+  rejectedQuantity    Decimal          @default(0) @db.Decimal(12, 2)
+  pendingQuantity     Decimal          @db.Decimal(12, 2)
+  ratePerPiece        Decimal          @db.Decimal(14, 2)
+  totalAmount         Decimal          @default(0) @db.Decimal(14, 2)
+  paidAmount          Decimal          @default(0) @db.Decimal(14, 2)
+  outstandingAmount   Decimal          @default(0) @db.Decimal(14, 2)
+  issueDate           DateTime         @db.Date
+  expectedReturnDate  DateTime?        @db.Date
+  lastReturnDate      DateTime?        @db.Date
+  challanId           String?
+  challan             Challan?         @relation(fields: [challanId], references: [id])
+  status              JobWorkStatus    @default(ISSUED)
+  notes               String?
+  createdById         String?
+  updatedById         String?
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
+
+  receipts JobWorkReceipt[]
+  payments Payment[]
+
+  @@index([partyId, status])
+  @@index([designNumber])
+}
+
+model JobWorkReceipt {
+  id               String   @id @default(cuid())
+  jobWorkId        String
+  jobWork          JobWork  @relation(fields: [jobWorkId], references: [id], onDelete: Cascade)
+  receiptDate      DateTime @db.Date
+  quantityReceived Decimal  @db.Decimal(12, 2)
+  rejectedQuantity Decimal  @default(0) @db.Decimal(12, 2)
+  billAmount       Decimal  @db.Decimal(14, 2)
+  notes            String?
+  createdById      String?
+  createdAt        DateTime @default(now())
+}
+
+// ==========================================
+// 9. DAILY EXPENSE MANAGEMENT
+// ==========================================
+
+model ExpenseCategory {
+  id        String    @id @default(cuid())
+  name      String    @unique
+  accountId String
+  account   Account   @relation(fields: [accountId], references: [id])
+  isDefault Boolean   @default(false)
+  isActive  Boolean   @default(true)
+  expenses  Expense[]
+}
+
+model Expense {
+  id              String          @id @default(cuid())
+  expenseNumber   String          @unique
+  expenseDate     DateTime        @db.Date
+  categoryId      String
+  category        ExpenseCategory @relation(fields: [categoryId], references: [id])
+  amount          Decimal         @db.Decimal(14, 2)
+  paidTo          String
+  partyId         String?
+  party           Party?          @relation(fields: [partyId], references: [id])
+  paymentMethod   PaymentMethod
+  accountId       String
+  referenceNumber String?
+  description     String?
+  receiptFileId   String?
+  status          RecordStatus    @default(APPROVED)
+  createdById     String?
+  updatedById     String?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  @@index([expenseDate, status])
+  @@index([categoryId])
+}
+
+// ==========================================
+// 10. PORTER & TRANSPORTATION MANAGEMENT
+// ==========================================
+
+model TransportRecord {
+  id               String                 @id @default(cuid())
+  transportNumber  String                 @unique
+  transportDate    DateTime               @db.Date
+  partyId          String?
+  party            Party?                 @relation(fields: [partyId], references: [id])
+  providerName     String
+  pickupLocation   String
+  deliveryLocation String
+  challanId        String?
+  challan          Challan?               @relation(fields: [challanId], references: [id])
+  goodsDescription String
+  quantity         String?
+  vehicleNumber    String?
+  porterCharge     Decimal                @default(0) @db.Decimal(14, 2)
+  loadingCharge    Decimal                @default(0) @db.Decimal(14, 2)
+  unloadingCharge  Decimal                @default(0) @db.Decimal(14, 2)
+  additionalCharge Decimal                @default(0) @db.Decimal(14, 2)
+  totalCost        Decimal                @db.Decimal(14, 2)
+  paymentStatus    TransportPaymentStatus @default(PAID)
+  paidAmount       Decimal                @default(0) @db.Decimal(14, 2)
+  paymentMethod    PaymentMethod
+  accountId        String
+  receiptFileId    String?
+  status           RecordStatus           @default(APPROVED)
+  notes            String?
+  createdById      String?
+  updatedById      String?
+  createdAt        DateTime               @default(now())
+  updatedAt        DateTime               @updatedAt
+
+  payments Payment[]
+
+  @@index([transportDate, status])
+}
+
+// ==========================================
+// 11. MACHINE MANAGEMENT & MAINTENANCE
+// ==========================================
+
+model Machine {
+  id              String           @id @default(cuid())
+  machineCode     String           @unique
+  name            String
+  machineType     String
+  brand           String?
+  model           String?
+  serialNumber    String?
+  purchaseDate    DateTime?        @db.Date
+  purchasePrice   Decimal          @default(0) @db.Decimal(14, 2)
+  condition       MachineCondition @default(GOOD)
+  lastServiceDate DateTime?        @db.Date
+  nextServiceDate DateTime?        @db.Date
+  warrantyDetails String?
+  notes           String?
+  isActive        Boolean          @default(true)
+  createdById     String?
+  updatedById     String?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  maintenances MachineMaintenance[]
+
+  @@index([nextServiceDate, isActive])
+}
+
+model MachineMaintenance {
+  id                 String        @id @default(cuid())
+  maintenanceNumber  String        @unique
+  machineId          String
+  machine            Machine       @relation(fields: [machineId], references: [id])
+  repairDate         DateTime      @db.Date
+  problemDescription String
+  technicianName     String
+  serviceCharges     Decimal       @default(0) @db.Decimal(14, 2)
+  sparePartsCost     Decimal       @default(0) @db.Decimal(14, 2)
+  totalCost          Decimal       @db.Decimal(14, 2)
+  downtimeHours      Decimal       @default(0) @db.Decimal(8, 2)
+  nextServiceDate    DateTime?     @db.Date
+  paymentMethod      PaymentMethod
+  accountId          String
+  status             RecordStatus  @default(APPROVED)
+  notes              String?
+  createdById        String?
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+
+  @@index([machineId, repairDate])
+}
+
+// ==========================================
+// 12. CHALLAN MANAGEMENT
+// ==========================================
+
+model Challan {
+  id               String        @id @default(cuid())
+  challanNumber    String        @unique
+  challanType      ChallanType
+  challanDate      DateTime      @db.Date
+  partyId          String?
+  party            Party?        @relation(fields: [partyId], references: [id])
+  partyName        String
+  partyAddress     String?
+  partyMobile      String?
+  transportDetails String?
+  vehicleNumber    String?
+  totalQuantity    Decimal       @default(0) @db.Decimal(14, 3)
+  totalAmount      Decimal       @default(0) @db.Decimal(14, 2)
+  remarks          String?
+  status           ChallanStatus @default(DRAFT)
+  cancelReason     String?
+  cancelledAt      DateTime?
+  cancelledById    String?
+  createdById      String?
+  updatedById      String?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  items            ChallanItem[]
+  jobWorks         JobWork[]
+  transportRecords TransportRecord[]
+
+  @@index([challanDate, challanType, status])
+}
+
+model ChallanItem {
+  id              String  @id @default(cuid())
+  challanId       String
+  challan         Challan @relation(fields: [challanId], references: [id], onDelete: Cascade)
+  itemDescription String
+  designNumber    String?
+  color           String?
+  size            String?
+  quantity        Decimal @db.Decimal(14, 3)
+  unit            String
+  rate            Decimal @default(0) @db.Decimal(14, 2)
+  amount          Decimal @default(0) @db.Decimal(14, 2)
+}
+
+// ==========================================
+// 13. SALES, PURCHASES & PAYMENTS
+// ==========================================
+
+model Sale {
+  id                String        @id @default(cuid())
+  invoiceNumber     String        @unique
+  saleDate          DateTime      @db.Date
+  partyId           String
+  party             Party         @relation(fields: [partyId], references: [id])
+  subtotal          Decimal       @db.Decimal(14, 2)
+  discountAmount    Decimal       @default(0) @db.Decimal(14, 2)
+  gstAmount         Decimal       @default(0) @db.Decimal(14, 2)
+  totalAmount       Decimal       @db.Decimal(14, 2)
+  receivedAmount    Decimal       @default(0) @db.Decimal(14, 2)
+  outstandingAmount Decimal       @db.Decimal(14, 2)
+  dueDate           DateTime?     @db.Date
+  attachmentFileId  String?
+  status            InvoiceStatus @default(FINALIZED)
+  notes             String?
+  createdById       String?
+  updatedById       String?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  items    SaleItem[]
+  returns  SaleReturn[]
+  payments Payment[]
+
+  @@index([partyId, status])
+  @@index([saleDate])
+}
+
+model SaleItem {
+  id           String           @id @default(cuid())
+  saleId       String
+  sale         Sale             @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  batchId      String?
+  batch        ProductionBatch? @relation(fields: [batchId], references: [id])
+  productName  String
+  designNumber String?
+  categoryName String?
+  color        String?
+  size         String?
+  quantity     Decimal          @db.Decimal(12, 2)
+  rate         Decimal          @db.Decimal(14, 2)
+  discount     Decimal          @default(0) @db.Decimal(14, 2)
+  gstPercent   Decimal          @default(0) @db.Decimal(5, 2)
+  gstAmount    Decimal          @default(0) @db.Decimal(14, 2)
+  lineTotal    Decimal          @db.Decimal(14, 2)
+}
+
+model SaleReturn {
+  id                String   @id @default(cuid())
+  returnNumber      String   @unique
+  saleId            String
+  sale              Sale     @relation(fields: [saleId], references: [id])
+  returnDate        DateTime @db.Date
+  reason            String
+  totalReturnAmount Decimal  @db.Decimal(14, 2)
+  gstReversed       Decimal  @default(0) @db.Decimal(14, 2)
+  createdById       String?
+  createdAt         DateTime @default(now())
+}
+
+model Purchase {
+  id                String        @id @default(cuid())
+  purchaseNumber    String        @unique
+  supplierBillNo    String?
+  purchaseDate      DateTime      @db.Date
+  partyId           String
+  party             Party         @relation(fields: [partyId], references: [id])
+  subtotal          Decimal       @db.Decimal(14, 2)
+  discountAmount    Decimal       @default(0) @db.Decimal(14, 2)
+  gstAmount         Decimal       @default(0) @db.Decimal(14, 2)
+  transportCharge   Decimal       @default(0) @db.Decimal(14, 2)
+  totalAmount       Decimal       @db.Decimal(14, 2)
+  paidAmount        Decimal       @default(0) @db.Decimal(14, 2)
+  outstandingAmount Decimal       @db.Decimal(14, 2)
+  dueDate           DateTime?     @db.Date
+  attachmentFileId  String?
+  status            InvoiceStatus @default(FINALIZED)
+  notes             String?
+  createdById       String?
+  updatedById       String?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  items    PurchaseItem[]
+  returns  PurchaseReturn[]
+  payments Payment[]
+
+  @@index([partyId, status])
+  @@index([purchaseDate])
+}
+
+model PurchaseItem {
+  id         String   @id @default(cuid())
+  purchaseId String
+  purchase   Purchase @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  materialId String
+  material   Material @relation(fields: [materialId], references: [id])
+  quantity   Decimal  @db.Decimal(14, 3)
+  unitCode   String
+  rate       Decimal  @db.Decimal(14, 2)
+  discount   Decimal  @default(0) @db.Decimal(14, 2)
+  gstPercent Decimal  @default(0) @db.Decimal(5, 2)
+  gstAmount  Decimal  @default(0) @db.Decimal(14, 2)
+  lineTotal  Decimal  @db.Decimal(14, 2)
+}
+
+model PurchaseReturn {
+  id                String   @id @default(cuid())
+  returnNumber      String   @unique
+  purchaseId        String
+  purchase          Purchase @relation(fields: [purchaseId], references: [id])
+  materialId        String
+  material          Material @relation(fields: [materialId], references: [id])
+  quantity          Decimal  @db.Decimal(14, 3)
+  returnDate        DateTime @db.Date
+  reason            String
+  totalReturnAmount Decimal  @db.Decimal(14, 2)
+  gstReversed       Decimal  @default(0) @db.Decimal(14, 2)
+  createdById       String?
+  createdAt         DateTime @default(now())
+}
+
+model Payment {
+  id              String           @id @default(cuid())
+  voucherNumber   String           @unique
+  paymentDate     DateTime         @db.Date
+  direction       PaymentDirection
+  partyId         String?
+  party           Party?           @relation(fields: [partyId], references: [id])
+  saleId          String?
+  sale            Sale?            @relation(fields: [saleId], references: [id])
+  purchaseId      String?
+  purchase        Purchase?        @relation(fields: [purchaseId], references: [id])
+  jobWorkId       String?
+  jobWork         JobWork?         @relation(fields: [jobWorkId], references: [id])
+  transportId     String?
+  transport       TransportRecord? @relation(fields: [transportId], references: [id])
+  amount          Decimal          @db.Decimal(14, 2)
+  paymentMethod   PaymentMethod
+  accountId       String
+  contraAccountId String?
+  referenceNumber String?
+  notes           String?
+  status          RecordStatus     @default(APPROVED)
+  createdById     String?
+  createdAt       DateTime         @default(now())
+
+  @@index([paymentDate, direction])
+  @@index([partyId])
+}

@@ -1,0 +1,28 @@
+name: Daily Cloud Backup & Supabase Keep-Alive
+
+on:
+  schedule:
+    # Runs daily at 21:00 UTC (02:30 AM IST)
+    - cron: "0 21 * * *"
+  workflow_dispatch:
+
+jobs:
+  keepalive-and-backup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping ERP Health Endpoint (Prevents Supabase 7-day pause)
+        run: |
+          if [ -z "${{ secrets.ERP_BASE_URL }}" ]; then
+            echo "ERP_BASE_URL secret not configured yet. Skipping."
+            exit 0
+          fi
+          curl -fsS "${{ secrets.ERP_BASE_URL }}/api/health"
+
+      - name: Trigger Scheduled Daily Database Backup
+        run: |
+          if [ -z "${{ secrets.ERP_BASE_URL }}" ] || [ -z "${{ secrets.CRON_SECRET }}" ]; then
+            echo "ERP_BASE_URL or CRON_SECRET not set. Skipping."
+            exit 0
+          fi
+          curl -fsS -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" \
+            "${{ secrets.ERP_BASE_URL }}/api/backups?scheduled=1"
