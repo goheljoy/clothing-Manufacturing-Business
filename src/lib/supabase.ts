@@ -122,6 +122,22 @@ export async function upsertSupabaseAuthUser(
     : { ok: false, error: `Failed creating Supabase user (${createRes.status})` };
 }
 
+async function ensureSupabaseBucket(
+  baseUrl: string,
+  serviceKey: string,
+  bucket: string
+): Promise<void> {
+  await fetch(`${baseUrl}/storage/v1/bucket`, {
+    method: "POST",
+    headers: getServiceHeaders(serviceKey, { "Content-Type": "application/json" }),
+    body: JSON.stringify({
+      id: bucket,
+      name: bucket,
+      public: false,
+    }),
+  }).catch(() => {});
+}
+
 export async function uploadToSupabaseStorage(
   bucket: string,
   objectPath: string,
@@ -140,17 +156,26 @@ export async function uploadToSupabaseStorage(
       ? Buffer.from(data, "utf8")
       : Buffer.from(data);
 
-  const res = await fetch(`${baseUrl}/storage/v1/object/${bucket}/${cleanPath}`, {
-    method: "POST",
-    headers: getServiceHeaders(serviceKey, {
-      "Content-Type": contentType,
-      "x-upsert": "true",
-    }),
-    body: bodyBuffer,
-  });
+  const doUpload = () =>
+    fetch(`${baseUrl}/storage/v1/object/${bucket}/${cleanPath}`, {
+      method: "POST",
+      headers: getServiceHeaders(serviceKey, {
+        "Content-Type": contentType,
+        "x-upsert": "true",
+      }),
+      body: bodyBuffer,
+    });
 
+  let res = await doUpload();
   if (!res.ok) {
     const errText = await res.text().catch(() => "");
+    if (errText.includes("NoSuchBucket") || errText.includes("Bucket not found")) {
+      await ensureSupabaseBucket(baseUrl, serviceKey, bucket);
+      res = await doUpload();
+      if (res.ok) return;
+      const retryErr = await res.text().catch(() => "");
+      throw new Error(`Supabase Storage upload failed (${res.status}): ${retryErr}`);
+    }
     throw new Error(`Supabase Storage upload failed (${res.status}): ${errText}`);
   }
 }
