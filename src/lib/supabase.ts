@@ -20,6 +20,18 @@ function getSupabaseBaseUrl(): string {
   return url.replace(/\/+$/, "");
 }
 
+function getServiceHeaders(serviceKey: string, extra?: Record<string, string>): Record<string, string> {
+  // Supabase's modern sb_secret_... keys must be sent in `apikey` only (never in Authorization: Bearer)
+  if (serviceKey.startsWith("sb_secret_")) {
+    return { apikey: serviceKey, ...(extra ?? {}) };
+  }
+  return {
+    apikey: serviceKey,
+    Authorization: `Bearer ${serviceKey}`,
+    ...(extra ?? {}),
+  };
+}
+
 export function userIdToSupabaseEmail(userId: string): string {
   const domain = process.env.SUPABASE_AUTH_EMAIL_DOMAIN || "siddhivinayak.erp.local";
   return `${userId.trim().toLowerCase()}@${domain}`;
@@ -69,10 +81,7 @@ export async function upsertSupabaseAuthUser(
   const listRes = await fetch(
     `${baseUrl}/auth/v1/admin/users?page=1&per_page=50`,
     {
-      headers: {
-        apikey: serviceKey,
-        Authorization: `Bearer ${serviceKey}`,
-      },
+      headers: getServiceHeaders(serviceKey),
     }
   );
 
@@ -84,11 +93,7 @@ export async function upsertSupabaseAuthUser(
     if (existing) {
       const updRes = await fetch(`${baseUrl}/auth/v1/admin/users/${existing.id}`, {
         method: "PUT",
-        headers: {
-          apikey: serviceKey,
-          Authorization: `Bearer ${serviceKey}`,
-          "Content-Type": "application/json",
-        },
+        headers: getServiceHeaders(serviceKey, { "Content-Type": "application/json" }),
         body: JSON.stringify({
           password,
           email_confirm: true,
@@ -103,11 +108,7 @@ export async function upsertSupabaseAuthUser(
 
   const createRes = await fetch(`${baseUrl}/auth/v1/admin/users`, {
     method: "POST",
-    headers: {
-      apikey: serviceKey,
-      Authorization: `Bearer ${serviceKey}`,
-      "Content-Type": "application/json",
-    },
+    headers: getServiceHeaders(serviceKey, { "Content-Type": "application/json" }),
     body: JSON.stringify({
       email,
       password,
@@ -141,12 +142,10 @@ export async function uploadToSupabaseStorage(
 
   const res = await fetch(`${baseUrl}/storage/v1/object/${bucket}/${cleanPath}`, {
     method: "POST",
-    headers: {
-      apikey: serviceKey,
-      Authorization: `Bearer ${serviceKey}`,
+    headers: getServiceHeaders(serviceKey, {
       "Content-Type": contentType,
       "x-upsert": "true",
-    },
+    }),
     body: bodyBuffer,
   });
 
@@ -166,10 +165,7 @@ export async function downloadFromSupabaseStorage(
 
   const cleanPath = objectPath.replace(/^\/+/, "");
   const res = await fetch(`${baseUrl}/storage/v1/object/${bucket}/${cleanPath}`, {
-    headers: {
-      apikey: serviceKey,
-      Authorization: `Bearer ${serviceKey}`,
-    },
+    headers: getServiceHeaders(serviceKey),
   });
 
   if (!res.ok) return null;
@@ -188,9 +184,6 @@ export async function deleteFromSupabaseStorage(
   const cleanPath = objectPath.replace(/^\/+/, "");
   await fetch(`${baseUrl}/storage/v1/object/${bucket}/${cleanPath}`, {
     method: "DELETE",
-    headers: {
-      apikey: serviceKey,
-      Authorization: `Bearer ${serviceKey}`,
-    },
+    headers: getServiceHeaders(serviceKey),
   }).catch(() => {});
 }
